@@ -11,74 +11,103 @@ import java.awt.*;
 import java.util.List;
 
 public class FacultyDashboard extends JPanel {
-    private final MainFrame frame;
+    private static final String[] MENU_ITEMS = {"Dashboard", "Pending Requests", "History", "Logout"};
+    private static final String[] PENDING_COLUMNS = {"Request ID", "Student ID", "Type", "From Date", "To Date", "Reason", "Approve", "Reject"};
+    private static final String[] HISTORY_COLUMNS = {"Request ID", "Student ID", "Type", "From Date", "To Date", "Status", "Remark"};
 
+    private final MainFrame frame;
     private final JPanel contentPanel = new JPanel(new BorderLayout());
-    private final HeaderBar header = new HeaderBar();
+    private final JLabel headerTitle = new JLabel("Dashboard");
 
     public FacultyDashboard(MainFrame frame) {
         this.frame = frame;
-        setLayout(new BorderLayout());
-        setBackground(Theme.APP_BG);
-
-        contentPanel.setBackground(Theme.APP_BG);
-
-        String[] btns = {"Dashboard", "Pending Requests", "History", "Logout"};
-        Runnable[] actions = {
-                this::showDashboard,
-                this::showPendingRequests,
-                this::showHistory,
-                this::doLogout
-        };
-
-        add(new Sidebar("Faculty", btns, actions), BorderLayout.WEST);
-
-        JPanel right = new JPanel(new BorderLayout());
-        right.setBackground(Theme.APP_BG);
-        right.add(header, BorderLayout.NORTH);
-        right.add(contentPanel, BorderLayout.CENTER);
-
-        add(right, BorderLayout.CENTER);
-
+        initComponents();
         showDashboard();
     }
 
+    private void initComponents() {
+        setLayout(new BorderLayout());
+        setBackground(Theme.APP_BG);
+        contentPanel.setBackground(Theme.APP_BG);
+
+        add(new Sidebar("Faculty", MENU_ITEMS, new Runnable[]{
+                this::onDashboardClick,
+                this::onPendingRequestsClick,
+                this::onHistoryClick,
+                this::onLogoutClick
+        }), BorderLayout.WEST);
+
+        JPanel rightPanel = new JPanel(new BorderLayout());
+        rightPanel.setBackground(Theme.APP_BG);
+        rightPanel.add(createHeaderPanel(), BorderLayout.NORTH);
+        rightPanel.add(contentPanel, BorderLayout.CENTER);
+        add(rightPanel, BorderLayout.CENTER);
+    }
+
+    private JPanel createHeaderPanel() {
+        JPanel header = new JPanel(new BorderLayout());
+        header.setPreferredSize(new Dimension(800, 60));
+        header.setBackground(Theme.CONTENT_BG);
+        header.setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 20));
+
+        headerTitle.setFont(Theme.FONT_TITLE);
+        headerTitle.setForeground(Theme.TEXT_DARK);
+        header.add(headerTitle, BorderLayout.WEST);
+        return header;
+    }
+
+    private void setHeaderTitle(String text) {
+        headerTitle.setText(text);
+    }
+
+    private void onDashboardClick() {
+        showDashboard();
+    }
+
+    private void onPendingRequestsClick() {
+        showPendingRequests();
+    }
+
+    private void onHistoryClick() {
+        showHistory();
+    }
+
+    private void onLogoutClick() {
+        doLogout();
+    }
+
     private void showDashboard() {
-        header.setTitle("Faculty Dashboard");
+        setHeaderTitle("Faculty Dashboard");
         contentPanel.removeAll();
 
         JPanel root = createPageContainer();
-
         JPanel cards = new JPanel(new GridLayout(1, 2, 15, 15));
         cards.setOpaque(false);
-        cards.add(buildStatCard("Pending Requests", String.valueOf(LeaveDAO.getPendingCount())));
-        cards.add(buildStatCard("Approved (Total)", String.valueOf(LeaveDAO.getApprovedCount())));
+        cards.add(buildStatCard("Pending Requests", String.valueOf(loadPendingCount())));
+        cards.add(buildStatCard("Approved (Total)", String.valueOf(loadApprovedCount())));
 
         root.add(cards, BorderLayout.NORTH);
         contentPanel.add(root, BorderLayout.CENTER);
-        revalidate();
-        repaint();
+        refreshContent();
     }
 
     private void showPendingRequests() {
-        header.setTitle("Pending Requests");
+        setHeaderTitle("Pending Requests");
         contentPanel.removeAll();
 
         JPanel root = createPageContainer();
-
-        String[] cols = {"Request ID", "Student ID", "Type", "From Date", "To Date", "Reason", "Approve", "Reject"};
-        DefaultTableModel model = new DefaultTableModel(cols, 0) {
+        DefaultTableModel model = new DefaultTableModel(PENDING_COLUMNS, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return column == 6 || column == 7;
             }
         };
 
-        JTable table = createStyledTable(model);
+        JTable table = createStyledTable(model, 30);
 
         Runnable load = () -> {
             model.setRowCount(0);
-            List<Object[]> rows = LeaveDAO.getPendingRequests();
+            List<Object[]> rows = loadPendingRequests();
             for (Object[] row : rows) {
                 model.addRow(new Object[]{row[0], row[1], row[2], row[3], row[4], row[5], "Approve", "Reject"});
             }
@@ -97,36 +126,45 @@ public class FacultyDashboard extends JPanel {
 
         root.add(tableCard, BorderLayout.CENTER);
         contentPanel.add(root, BorderLayout.CENTER);
-        revalidate();
-        repaint();
+        refreshContent();
     }
 
     private void showHistory() {
-        header.setTitle("Faculty History");
+        setHeaderTitle("Faculty History");
         contentPanel.removeAll();
 
         JPanel root = createPageContainer();
-        String[] cols = {"Request ID", "Student ID", "Type", "From Date", "To Date", "Status", "Remark"};
+        DefaultTableModel model = createReadOnlyModel(HISTORY_COLUMNS);
+        fillModel(model, loadFacultyHistory());
 
-        DefaultTableModel model = new DefaultTableModel(cols, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-
-        List<Object[]> rows = LeaveDAO.getFacultyHistory();
-        for (Object[] row : rows) model.addRow(row);
-
-        JTable table = createStyledTable(model);
+        JTable table = createStyledTable(model, 30);
         JPanel tableCard = createCardPanel();
         tableCard.setLayout(new BorderLayout());
         tableCard.add(createScrollPane(table), BorderLayout.CENTER);
 
         root.add(tableCard, BorderLayout.CENTER);
         contentPanel.add(root, BorderLayout.CENTER);
-        revalidate();
-        repaint();
+        refreshContent();
+    }
+
+    private int loadPendingCount() {
+        return LeaveDAO.getPendingCount();
+    }
+
+    private int loadApprovedCount() {
+        return LeaveDAO.getApprovedCount();
+    }
+
+    private List<Object[]> loadPendingRequests() {
+        return LeaveDAO.getPendingRequests();
+    }
+
+    private List<Object[]> loadFacultyHistory() {
+        return LeaveDAO.getFacultyHistory();
+    }
+
+    private boolean updateRequestStatus(String requestId, String targetStatus, String remark) {
+        return LeaveDAO.updateStatus(requestId, targetStatus, remark);
     }
 
     private void doLogout() {
@@ -134,11 +172,37 @@ public class FacultyDashboard extends JPanel {
         frame.showScreen("login");
     }
 
+    private DefaultTableModel createReadOnlyModel(String[] columns) {
+        return new DefaultTableModel(columns, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+    }
+
+    private void fillModel(DefaultTableModel model, List<Object[]> rows) {
+        model.setRowCount(0);
+        for (Object[] row : rows) {
+            model.addRow(row);
+        }
+    }
+
     private JPanel createPageContainer() {
         JPanel p = new JPanel(new BorderLayout(0, 15));
         p.setBackground(Theme.APP_BG);
         p.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
         return p;
+    }
+
+    private JPanel createCardPanel() {
+        JPanel card = new JPanel();
+        card.setBackground(Theme.CONTENT_BG);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(230, 230, 230)),
+                BorderFactory.createEmptyBorder(16, 16, 16, 16)
+        ));
+        return card;
     }
 
     private JPanel buildStatCard(String title, String value) {
@@ -158,20 +222,10 @@ public class FacultyDashboard extends JPanel {
         return card;
     }
 
-    private JPanel createCardPanel() {
-        JPanel card = new JPanel();
-        card.setBackground(Theme.CONTENT_BG);
-        card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(230, 230, 230)),
-                BorderFactory.createEmptyBorder(16, 16, 16, 16)
-        ));
-        return card;
-    }
-
-    private JTable createStyledTable(DefaultTableModel model) {
+    private JTable createStyledTable(DefaultTableModel model, int rowHeight) {
         JTable table = new JTable(model);
         table.setFont(Theme.FONT_NORMAL);
-        table.setRowHeight(30);
+        table.setRowHeight(rowHeight);
         table.setFillsViewportHeight(true);
         table.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 13));
         table.getTableHeader().setBackground(new Color(245, 245, 245));
@@ -182,6 +236,11 @@ public class FacultyDashboard extends JPanel {
         JScrollPane sp = new JScrollPane(table);
         sp.setBorder(BorderFactory.createLineBorder(new Color(225, 225, 225)));
         return sp;
+    }
+
+    private void refreshContent() {
+        revalidate();
+        repaint();
     }
 
     private static class ActionButtonRenderer extends JButton implements TableCellRenderer {
@@ -219,33 +278,35 @@ public class FacultyDashboard extends JPanel {
             button.setFocusPainted(false);
             button.setBorderPainted(false);
 
-            button.addActionListener(e -> {
-                String requestId = String.valueOf(model.getValueAt(row, 0));
-                String action = "APPROVED".equals(targetStatus) ? "approve" : "reject";
+            button.addActionListener(e -> onStatusAction());
+        }
 
-                String remark = JOptionPane.showInputDialog(FacultyDashboard.this,
-                        "Enter remark for " + action + " (optional):", "Add Remark", JOptionPane.PLAIN_MESSAGE);
-                if (remark == null) {
-                    fireEditingCanceled();
-                    return;
-                }
+        private void onStatusAction() {
+            String requestId = String.valueOf(model.getValueAt(row, 0));
+            String action = "APPROVED".equals(targetStatus) ? "approve" : "reject";
 
-                String cleanRemark = remark.trim().isEmpty() ? null : remark.trim();
-                boolean ok = LeaveDAO.updateStatus(requestId, targetStatus, cleanRemark);
-                if (!ok) {
-                    JOptionPane.showMessageDialog(FacultyDashboard.this,
-                            "Failed to update request " + requestId + ".",
-                            "Update Error", JOptionPane.ERROR_MESSAGE);
-                    fireEditingStopped();
-                    return;
-                }
+            String remark = JOptionPane.showInputDialog(FacultyDashboard.this,
+                    "Enter remark for " + action + " (optional):", "Add Remark", JOptionPane.PLAIN_MESSAGE);
+            if (remark == null) {
+                fireEditingCanceled();
+                return;
+            }
 
-                reloader.run();
+            String cleanRemark = remark.trim().isEmpty() ? null : remark.trim();
+            boolean ok = updateRequestStatus(requestId, targetStatus, cleanRemark);
+            if (!ok) {
                 JOptionPane.showMessageDialog(FacultyDashboard.this,
-                        "Request " + requestId + " marked " + targetStatus + ".",
-                        "Success", JOptionPane.INFORMATION_MESSAGE);
+                        "Failed to update request " + requestId + ".",
+                        "Update Error", JOptionPane.ERROR_MESSAGE);
                 fireEditingStopped();
-            });
+                return;
+            }
+
+            reloader.run();
+            JOptionPane.showMessageDialog(FacultyDashboard.this,
+                    "Request " + requestId + " marked " + targetStatus + ".",
+                    "Success", JOptionPane.INFORMATION_MESSAGE);
+            fireEditingStopped();
         }
 
         @Override

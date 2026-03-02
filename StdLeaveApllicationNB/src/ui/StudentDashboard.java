@@ -9,48 +9,81 @@ import java.awt.*;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 
 public class StudentDashboard extends JPanel {
+    private static final String[] MENU_ITEMS = {"Dashboard", "Apply Leave", "My Requests", "Logout"};
+    private static final String[] REQUEST_COLUMNS = {"Request ID", "Type", "From Date", "To Date", "Status", "Remark"};
+
     private final MainFrame frame;
     private final JPanel contentPanel = new JPanel(new BorderLayout());
-    private final HeaderBar header = new HeaderBar();
-
-    private final String[] myReqColumns = {"Request ID", "Type", "From Date", "To Date", "Status", "Remark"};
+    private final JLabel headerTitle = new JLabel("Dashboard");
 
     public StudentDashboard(MainFrame frame) {
         this.frame = frame;
-        setLayout(new BorderLayout());
-        setBackground(Theme.APP_BG);
-
-        contentPanel.setBackground(Theme.APP_BG);
-
-        String[] btns = {"Dashboard", "Apply Leave", "My Requests", "Logout"};
-        Runnable[] actions = {
-                this::showDashboard,
-                this::showApplyLeave,
-                this::showMyRequests,
-                this::doLogout
-        };
-
-        add(new Sidebar("Student", btns, actions), BorderLayout.WEST);
-
-        JPanel right = new JPanel(new BorderLayout());
-        right.setBackground(Theme.APP_BG);
-        right.add(header, BorderLayout.NORTH);
-        right.add(contentPanel, BorderLayout.CENTER);
-
-        add(right, BorderLayout.CENTER);
+        initComponents();
         showDashboard();
     }
 
+    private void initComponents() {
+        setLayout(new BorderLayout());
+        setBackground(Theme.APP_BG);
+        contentPanel.setBackground(Theme.APP_BG);
+
+        add(new Sidebar("Student", MENU_ITEMS, new Runnable[]{
+                this::onDashboardClick,
+                this::onApplyLeaveClick,
+                this::onMyRequestsClick,
+                this::onLogoutClick
+        }), BorderLayout.WEST);
+
+        JPanel rightPanel = new JPanel(new BorderLayout());
+        rightPanel.setBackground(Theme.APP_BG);
+        rightPanel.add(createHeaderPanel(), BorderLayout.NORTH);
+        rightPanel.add(contentPanel, BorderLayout.CENTER);
+        add(rightPanel, BorderLayout.CENTER);
+    }
+
+    private JPanel createHeaderPanel() {
+        JPanel header = new JPanel(new BorderLayout());
+        header.setPreferredSize(new Dimension(800, 60));
+        header.setBackground(Theme.CONTENT_BG);
+        header.setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 20));
+
+        headerTitle.setFont(Theme.FONT_TITLE);
+        headerTitle.setForeground(Theme.TEXT_DARK);
+        header.add(headerTitle, BorderLayout.WEST);
+        return header;
+    }
+
+    private void setHeaderTitle(String text) {
+        headerTitle.setText(text);
+    }
+
+    private void onDashboardClick() {
+        showDashboard();
+    }
+
+    private void onApplyLeaveClick() {
+        showApplyLeave();
+    }
+
+    private void onMyRequestsClick() {
+        showMyRequests();
+    }
+
+    private void onLogoutClick() {
+        doLogout();
+    }
+
     private void showDashboard() {
-        header.setTitle("Student Dashboard");
+        setHeaderTitle("Student Dashboard");
         contentPanel.removeAll();
 
         JPanel root = createPageContainer();
 
-        int[] counts = LeaveDAO.getStudentStatusCounts(Session.studentId);
+        int[] counts = loadStudentStatusCounts();
         JPanel cards = new JPanel(new GridLayout(1, 3, 15, 15));
         cards.setOpaque(false);
         cards.add(buildStatCard("Pending Requests", String.valueOf(counts[0])));
@@ -59,40 +92,30 @@ public class StudentDashboard extends JPanel {
 
         JPanel tableCard = createCardPanel();
         tableCard.setLayout(new BorderLayout(0, 12));
+
         JLabel recentTitle = new JLabel("Recent Requests (Last 5)");
         recentTitle.setFont(new Font("Segoe UI", Font.BOLD, 16));
         recentTitle.setForeground(Theme.TEXT_DARK);
 
-        DefaultTableModel model = new DefaultTableModel(myReqColumns, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
+        DefaultTableModel model = createReadOnlyModel(REQUEST_COLUMNS);
+        fillModel(model, loadRecentRequests());
 
-        List<Object[]> rows = LeaveDAO.getStudentRecentRequests(Session.studentId, 5);
-        for (Object[] row : rows) model.addRow(row);
-
-        JTable table = createStyledTable(model);
-        JScrollPane sp = createScrollPane(table);
-
+        JTable table = createStyledTable(model, 28);
         tableCard.add(recentTitle, BorderLayout.NORTH);
-        tableCard.add(sp, BorderLayout.CENTER);
+        tableCard.add(createScrollPane(table), BorderLayout.CENTER);
 
         root.add(cards, BorderLayout.NORTH);
         root.add(tableCard, BorderLayout.CENTER);
 
         contentPanel.add(root, BorderLayout.CENTER);
-        revalidate();
-        repaint();
+        refreshContent();
     }
 
     private void showApplyLeave() {
-        header.setTitle("Apply Leave");
+        setHeaderTitle("Apply Leave");
         contentPanel.removeAll();
 
         JPanel root = createPageContainer();
-
         JPanel formCard = createCardPanel();
         formCard.setLayout(new GridBagLayout());
 
@@ -105,22 +128,14 @@ public class StudentDashboard extends JPanel {
         styleField(typeCombo);
         styleField(fromField);
         styleField(toField);
+        styleReasonArea(reasonArea);
         styleButton(submitBtn);
 
         typeCombo.setPreferredSize(new Dimension(260, 34));
         fromField.setPreferredSize(new Dimension(260, 34));
         toField.setPreferredSize(new Dimension(260, 34));
-
         fromField.setToolTipText("yyyy-mm-dd");
         toField.setToolTipText("yyyy-mm-dd");
-
-        reasonArea.setFont(Theme.FONT_NORMAL);
-        reasonArea.setLineWrap(true);
-        reasonArea.setWrapStyleWord(true);
-        reasonArea.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(200, 200, 200)),
-                BorderFactory.createEmptyBorder(8, 10, 8, 10)
-        ));
 
         JScrollPane reasonScroll = new JScrollPane(reasonArea);
         reasonScroll.setPreferredSize(new Dimension(260, 110));
@@ -144,46 +159,15 @@ public class StudentDashboard extends JPanel {
         gbc.insets = new Insets(6, 0, 0, 0);
         formCard.add(btnWrap, gbc);
 
-        submitBtn.addActionListener(e -> {
-            if (Session.studentId == null || Session.studentId.trim().isEmpty()) {
-                JOptionPane.showMessageDialog(this,
-                        "Student mapping not found. Make sure STUDENTS.USER_ID is linked to this login.",
-                        "Apply Leave", JOptionPane.ERROR_MESSAGE);
-                return;
-            }
-
-            String requestType = (String) typeCombo.getSelectedItem();
-            String fromStr = fromField.getText().trim();
-            String toStr = toField.getText().trim();
-            String reason = reasonArea.getText().trim();
-
-            if (reason.isEmpty()) {
-                JOptionPane.showMessageDialog(this, "Reason is required.", "Validation", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-
-            try {
-                LocalDate from = LocalDate.parse(fromStr);
-                LocalDate to = LocalDate.parse(toStr);
-                if (from.isAfter(to)) {
-                    JOptionPane.showMessageDialog(this, "From date must be before or equal to To date.", "Validation", JOptionPane.WARNING_MESSAGE);
-                    return;
-                }
-
-                boolean ok = LeaveDAO.applyLeave(Session.studentId, requestType, Date.valueOf(from), Date.valueOf(to), reason);
-                if (!ok) {
-                    JOptionPane.showMessageDialog(this, "Could not submit request. Check DB connection/log.", "Apply Leave", JOptionPane.ERROR_MESSAGE);
-                    return;
-                }
-
-                JOptionPane.showMessageDialog(this, "Leave request submitted.", "Apply Leave", JOptionPane.INFORMATION_MESSAGE);
-                fromField.setText("");
-                toField.setText("");
-                reasonArea.setText("");
-            } catch (DateTimeParseException ex) {
-                JOptionPane.showMessageDialog(this, "Use date format yyyy-mm-dd.", "Validation", JOptionPane.WARNING_MESSAGE);
-            }
-        });
+        submitBtn.addActionListener(e -> submitLeaveRequest(
+                (String) typeCombo.getSelectedItem(),
+                fromField.getText().trim(),
+                toField.getText().trim(),
+                reasonArea.getText().trim(),
+                fromField,
+                toField,
+                reasonArea
+        ));
 
         root.add(formCard, BorderLayout.NORTH);
 
@@ -192,60 +176,35 @@ public class StudentDashboard extends JPanel {
         pageScroll.getVerticalScrollBar().setUnitIncrement(16);
 
         contentPanel.add(pageScroll, BorderLayout.CENTER);
-        revalidate();
-        repaint();
-    }
-
-    private void addFormRow(JPanel panel, GridBagConstraints gbc, int row, String labelText, JComponent field) {
-        JPanel rowPanel = new JPanel(new BorderLayout(0, 6));
-        rowPanel.setOpaque(false);
-
-        JLabel label = new JLabel(labelText);
-        label.setFont(Theme.FONT_NORMAL);
-        label.setForeground(Theme.TEXT_DARK);
-
-        rowPanel.add(label, BorderLayout.NORTH);
-        rowPanel.add(field, BorderLayout.CENTER);
-
-        gbc.gridy = row;
-        panel.add(rowPanel, gbc);
+        refreshContent();
     }
 
     private void showMyRequests() {
-        header.setTitle("My Requests");
+        setHeaderTitle("My Requests");
         contentPanel.removeAll();
 
         JPanel root = createPageContainer();
-
         JPanel tableCard = createCardPanel();
         tableCard.setLayout(new BorderLayout(0, 12));
 
         JPanel topBar = new JPanel(new FlowLayout(FlowLayout.LEFT));
         topBar.setOpaque(false);
+
         JLabel filterLbl = new JLabel("Filter by Status:");
         filterLbl.setFont(Theme.FONT_NORMAL);
+
         JComboBox<String> statusFilter = new JComboBox<>(new String[]{"ALL", "PENDING", "APPROVED", "REJECTED"});
         styleField(statusFilter);
+
         topBar.add(filterLbl);
         topBar.add(statusFilter);
 
-        DefaultTableModel model = new DefaultTableModel(myReqColumns, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        JTable table = createStyledTable(model);
+        DefaultTableModel model = createReadOnlyModel(REQUEST_COLUMNS);
+        JTable table = createStyledTable(model, 28);
 
         Runnable load = () -> {
-            model.setRowCount(0);
-            String selected = (String) statusFilter.getSelectedItem();
-            List<Object[]> rows = LeaveDAO.getStudentRequests(Session.studentId);
-            for (Object[] row : rows) {
-                if ("ALL".equals(selected) || selected.equalsIgnoreCase(String.valueOf(row[4]))) {
-                    model.addRow(row);
-                }
-            }
+            String selected = String.valueOf(statusFilter.getSelectedItem());
+            fillModel(model, loadRequestsByStatus(selected));
         };
 
         statusFilter.addActionListener(e -> load.run());
@@ -256,8 +215,72 @@ public class StudentDashboard extends JPanel {
 
         root.add(tableCard, BorderLayout.CENTER);
         contentPanel.add(root, BorderLayout.CENTER);
-        revalidate();
-        repaint();
+        refreshContent();
+    }
+
+    private int[] loadStudentStatusCounts() {
+        return LeaveDAO.getStudentStatusCounts(Session.studentId);
+    }
+
+    private List<Object[]> loadRecentRequests() {
+        return LeaveDAO.getStudentRecentRequests(Session.studentId, 5);
+    }
+
+    private List<Object[]> loadRequestsByStatus(String status) {
+        List<Object[]> rows = LeaveDAO.getStudentRequests(Session.studentId);
+        if ("ALL".equalsIgnoreCase(status)) {
+            return rows;
+        }
+
+        List<Object[]> filtered = new ArrayList<>();
+        for (Object[] row : rows) {
+            if (status.equalsIgnoreCase(String.valueOf(row[4]))) {
+                filtered.add(row);
+            }
+        }
+        return filtered;
+    }
+
+    private void submitLeaveRequest(String requestType, String fromStr, String toStr, String reason,
+                                    JTextField fromField, JTextField toField, JTextArea reasonArea) {
+        if (Session.studentId == null || Session.studentId.trim().isEmpty()) {
+            JOptionPane.showMessageDialog(this,
+                    "Student mapping not found. Make sure STUDENTS.USER_ID is linked to this login.",
+                    "Apply Leave", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        if (reason.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Reason is required.", "Validation", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        try {
+            LocalDate from = LocalDate.parse(fromStr);
+            LocalDate to = LocalDate.parse(toStr);
+
+            if (from.isAfter(to)) {
+                JOptionPane.showMessageDialog(this,
+                        "From date must be before or equal to To date.",
+                        "Validation", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
+            boolean ok = LeaveDAO.applyLeave(Session.studentId, requestType, Date.valueOf(from), Date.valueOf(to), reason);
+            if (!ok) {
+                JOptionPane.showMessageDialog(this,
+                        "Could not submit request. Check DB connection/log.",
+                        "Apply Leave", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            JOptionPane.showMessageDialog(this, "Leave request submitted.", "Apply Leave", JOptionPane.INFORMATION_MESSAGE);
+            fromField.setText("");
+            toField.setText("");
+            reasonArea.setText("");
+        } catch (DateTimeParseException ex) {
+            JOptionPane.showMessageDialog(this, "Use date format yyyy-mm-dd.", "Validation", JOptionPane.WARNING_MESSAGE);
+        }
     }
 
     private void doLogout() {
@@ -265,11 +288,37 @@ public class StudentDashboard extends JPanel {
         frame.showScreen("login");
     }
 
+    private DefaultTableModel createReadOnlyModel(String[] columns) {
+        return new DefaultTableModel(columns, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+    }
+
+    private void fillModel(DefaultTableModel model, List<Object[]> rows) {
+        model.setRowCount(0);
+        for (Object[] row : rows) {
+            model.addRow(row);
+        }
+    }
+
     private JPanel createPageContainer() {
         JPanel p = new JPanel(new BorderLayout(0, 15));
         p.setBackground(Theme.APP_BG);
         p.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
         return p;
+    }
+
+    private JPanel createCardPanel() {
+        JPanel card = new JPanel();
+        card.setBackground(Theme.CONTENT_BG);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(230, 230, 230)),
+                BorderFactory.createEmptyBorder(16, 16, 16, 16)
+        ));
+        return card;
     }
 
     private JPanel buildStatCard(String title, String value) {
@@ -289,20 +338,10 @@ public class StudentDashboard extends JPanel {
         return card;
     }
 
-    private JPanel createCardPanel() {
-        JPanel card = new JPanel();
-        card.setBackground(Theme.CONTENT_BG);
-        card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(230, 230, 230)),
-                BorderFactory.createEmptyBorder(16, 16, 16, 16)
-        ));
-        return card;
-    }
-
-    private JTable createStyledTable(DefaultTableModel model) {
+    private JTable createStyledTable(DefaultTableModel model, int rowHeight) {
         JTable table = new JTable(model);
         table.setFont(Theme.FONT_NORMAL);
-        table.setRowHeight(28);
+        table.setRowHeight(rowHeight);
         table.setFillsViewportHeight(true);
         table.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 13));
         table.getTableHeader().setBackground(new Color(245, 245, 245));
@@ -315,11 +354,36 @@ public class StudentDashboard extends JPanel {
         return sp;
     }
 
+    private void addFormRow(JPanel panel, GridBagConstraints gbc, int row, String labelText, JComponent field) {
+        JPanel rowPanel = new JPanel(new BorderLayout(0, 6));
+        rowPanel.setOpaque(false);
+
+        JLabel label = new JLabel(labelText);
+        label.setFont(Theme.FONT_NORMAL);
+        label.setForeground(Theme.TEXT_DARK);
+
+        rowPanel.add(label, BorderLayout.NORTH);
+        rowPanel.add(field, BorderLayout.CENTER);
+
+        gbc.gridy = row;
+        panel.add(rowPanel, gbc);
+    }
+
     private void styleField(JComponent c) {
         c.setFont(Theme.FONT_NORMAL);
         c.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(200, 200, 200)),
                 BorderFactory.createEmptyBorder(5, 10, 5, 10)
+        ));
+    }
+
+    private void styleReasonArea(JTextArea area) {
+        area.setFont(Theme.FONT_NORMAL);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(200, 200, 200)),
+                BorderFactory.createEmptyBorder(8, 10, 8, 10)
         ));
     }
 
@@ -330,5 +394,10 @@ public class StudentDashboard extends JPanel {
         b.setFocusPainted(false);
         b.setBorderPainted(false);
         b.setCursor(new Cursor(Cursor.HAND_CURSOR));
+    }
+
+    private void refreshContent() {
+        revalidate();
+        repaint();
     }
 }

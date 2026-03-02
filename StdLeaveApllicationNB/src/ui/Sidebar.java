@@ -6,7 +6,7 @@ import java.util.ArrayList;
 
 public class Sidebar extends JPanel {
 
-    private ArrayList<SidebarButton> btnList = new ArrayList<>();
+    private ArrayList<JButton> btnList = new ArrayList<>();
 
     public Sidebar(String title, String[] buttons, Runnable[] actions) {
         setPreferredSize(new Dimension(230, 650));
@@ -25,7 +25,7 @@ public class Sidebar extends JPanel {
         menu.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
 
         for (int i = 0; i < buttons.length; i++) {
-            SidebarButton b = new SidebarButton(buttons[i]);
+            JButton b = createMenuButton(buttons[i]);
             btnList.add(b);
 
             int idx = i;
@@ -40,12 +40,27 @@ public class Sidebar extends JPanel {
         add(menu, BorderLayout.CENTER);
 
         // default active first
-        if (!btnList.isEmpty()) btnList.get(0).setActive(true);
+        if (!btnList.isEmpty()) btnList.get(0).setBackground(Theme.SIDEBAR_BTN_ACTIVE);
     }
 
     private void setActiveIndex(int idx) {
         for (int i = 0; i < btnList.size(); i++) {
-            btnList.get(i).setActive(i == idx);
+            JButton b = btnList.get(i);
+            b.setBackground(i == idx ? Theme.SIDEBAR_BTN_ACTIVE : Theme.SIDEBAR_BTN);
         }
+    }
+
+    private JButton createMenuButton(String text) {
+        JButton button = new JButton(text);
+        button.setFont(Theme.FONT_BTN);
+        button.setForeground(Theme.TEXT_WHITE);
+        button.setBackground(Theme.SIDEBAR_BTN);
+        button.setFocusPainted(false);
+        button.setBorderPainted(false);
+        button.setContentAreaFilled(true);
+        button.setHorizontalAlignment(SwingConstants.LEFT);
+        button.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        button.setMargin(new Insets(12, 16, 12, 16));
+        return button;
     }
 }

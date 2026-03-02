@@ -10,45 +10,69 @@ import java.awt.*;
 import java.util.List;
 
 public class AdminDashboard extends JPanel {
+    private static final String[] MENU_ITEMS = {
+            "Dashboard", "Manage Departments", "Manage Courses",
+            "Manage Students", "Manage Users", "Reports", "Logout"
+    };
+
     private final MainFrame frame;
     private final JPanel contentPanel = new JPanel(new BorderLayout());
-    private final HeaderBar header = new HeaderBar();
+    private final JLabel headerTitle = new JLabel("Dashboard");
 
     public AdminDashboard(MainFrame frame) {
         this.frame = frame;
-        setLayout(new BorderLayout());
-        setBackground(Theme.APP_BG);
-
-        contentPanel.setBackground(Theme.APP_BG);
-
-        String[] btns = {
-                "Dashboard", "Manage Departments", "Manage Courses", "Manage Subjects",
-                "Manage Students", "Manage Users", "Reports", "Logout"
-        };
-        Runnable[] actions = {
-                this::showDashboard,
-                this::showDepartments,
-                this::showCourses,
-                this::showSubjects,
-                this::showStudents,
-                this::showUsers,
-                this::showReports,
-                this::doLogout
-        };
-
-        add(new Sidebar("Admin", btns, actions), BorderLayout.WEST);
-
-        JPanel right = new JPanel(new BorderLayout());
-        right.setBackground(Theme.APP_BG);
-        right.add(header, BorderLayout.NORTH);
-        right.add(contentPanel, BorderLayout.CENTER);
-        add(right, BorderLayout.CENTER);
-
+        initComponents();
         showDashboard();
     }
 
+    private void initComponents() {
+        setLayout(new BorderLayout());
+        setBackground(Theme.APP_BG);
+        contentPanel.setBackground(Theme.APP_BG);
+
+        add(new Sidebar("Admin", MENU_ITEMS, new Runnable[]{
+                this::onDashboardClick,
+                this::onDepartmentsClick,
+                this::onCoursesClick,
+                this::onStudentsClick,
+                this::onUsersClick,
+                this::onReportsClick,
+                this::onLogoutClick
+        }), BorderLayout.WEST);
+
+        JPanel rightPanel = new JPanel(new BorderLayout());
+        rightPanel.setBackground(Theme.APP_BG);
+        rightPanel.add(createHeaderPanel(), BorderLayout.NORTH);
+        rightPanel.add(contentPanel, BorderLayout.CENTER);
+        add(rightPanel, BorderLayout.CENTER);
+    }
+
+    private JPanel createHeaderPanel() {
+        JPanel header = new JPanel(new BorderLayout());
+        header.setPreferredSize(new Dimension(800, 60));
+        header.setBackground(Theme.CONTENT_BG);
+        header.setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 20));
+
+        headerTitle.setFont(Theme.FONT_TITLE);
+        headerTitle.setForeground(Theme.TEXT_DARK);
+        header.add(headerTitle, BorderLayout.WEST);
+        return header;
+    }
+
+    private void setHeaderTitle(String text) {
+        headerTitle.setText(text);
+    }
+
+    private void onDashboardClick() { showDashboard(); }
+    private void onDepartmentsClick() { showDepartments(); }
+    private void onCoursesClick() { showCourses(); }
+    private void onStudentsClick() { showStudents(); }
+    private void onUsersClick() { showUsers(); }
+    private void onReportsClick() { showReports(); }
+    private void onLogoutClick() { doLogout(); }
+
     private void showDashboard() {
-        header.setTitle("Admin Dashboard");
+        setHeaderTitle("Admin Dashboard");
         contentPanel.removeAll();
 
         JPanel root = createPageContainer();
@@ -60,12 +84,11 @@ public class AdminDashboard extends JPanel {
 
         root.add(cards, BorderLayout.NORTH);
         contentPanel.add(root, BorderLayout.CENTER);
-        revalidate();
-        repaint();
+        refreshContent();
     }
 
     private void showDepartments() {
-        header.setTitle("Manage Departments");
+        setHeaderTitle("Manage Departments");
         contentPanel.removeAll();
 
         String[] cols = {"Department ID", "Department Name"};
@@ -145,12 +168,11 @@ public class AdminDashboard extends JPanel {
         load.run();
 
         contentPanel.add(buildCrudLayout(table, addBtn, editBtn, delBtn, refreshBtn), BorderLayout.CENTER);
-        revalidate();
-        repaint();
+        refreshContent();
     }
 
     private void showCourses() {
-        header.setTitle("Manage Courses");
+        setHeaderTitle("Manage Courses");
         contentPanel.removeAll();
 
         String[] cols = {"Course ID", "Course Name", "Department ID"};
@@ -250,117 +272,11 @@ public class AdminDashboard extends JPanel {
         load.run();
 
         contentPanel.add(buildCrudLayout(table, addBtn, editBtn, delBtn, refreshBtn), BorderLayout.CENTER);
-        revalidate();
-        repaint();
-    }
-
-    private void showSubjects() {
-        header.setTitle("Manage Subjects");
-        contentPanel.removeAll();
-
-        String[] cols = {"Subject ID", "Subject Name", "Course ID"};
-        DefaultTableModel model = readOnlyModel(cols);
-        JTable table = createStyledTable(model);
-
-        final boolean hasCourseCol;
-        try {
-            hasCourseCol = AdminDAO.hasSubjectCourseColumn();
-        } catch (Exception e) {
-            showDbError(e);
-            return;
-        }
-
-        Runnable load = () -> {
-            model.setRowCount(0);
-            try {
-                List<Object[]> rows = AdminDAO.getSubjects();
-                for (Object[] row : rows) model.addRow(new Object[]{row[0], row[1], row[2]});
-            } catch (Exception e) {
-                showDbError(e);
-            }
-        };
-
-        JButton addBtn = createActionButton("Add");
-        JButton editBtn = createActionButton("Edit");
-        JButton delBtn = createActionButton("Delete");
-        JButton refreshBtn = createActionButton("Refresh");
-
-        addBtn.addActionListener(e -> {
-            JTextField id = new JTextField();
-            JTextField name = new JTextField();
-            JTextField course = new JTextField();
-
-            String[] labels = hasCourseCol ? new String[]{"Subject ID", "Subject Name", "Course ID"}
-                    : new String[]{"Subject ID", "Subject Name"};
-            JComponent[] fields = hasCourseCol ? new JComponent[]{id, name, course} : new JComponent[]{id, name};
-            if (!showForm("Add Subject", labels, fields)) return;
-
-            if (id.getText().trim().isEmpty() || name.getText().trim().isEmpty()) {
-                warn("Subject ID and Name are required.");
-                return;
-            }
-            try {
-                AdminDAO.addSubject(id.getText().trim(), name.getText().trim(), course.getText().trim());
-                load.run();
-            } catch (Exception ex) {
-                showDbError(ex);
-            }
-        });
-
-        editBtn.addActionListener(e -> {
-            int r = table.getSelectedRow();
-            if (r < 0) {
-                warnSelectRow();
-                return;
-            }
-            String oldId = String.valueOf(model.getValueAt(r, 0));
-            JTextField id = new JTextField(String.valueOf(model.getValueAt(r, 0)));
-            JTextField name = new JTextField(String.valueOf(model.getValueAt(r, 1)));
-            JTextField course = new JTextField(valueOrEmpty(model.getValueAt(r, 2)));
-
-            String[] labels = hasCourseCol ? new String[]{"Subject ID", "Subject Name", "Course ID"}
-                    : new String[]{"Subject ID", "Subject Name"};
-            JComponent[] fields = hasCourseCol ? new JComponent[]{id, name, course} : new JComponent[]{id, name};
-            if (!showForm("Edit Subject", labels, fields)) return;
-
-            if (id.getText().trim().isEmpty() || name.getText().trim().isEmpty()) {
-                warn("Subject ID and Name are required.");
-                return;
-            }
-            try {
-                AdminDAO.updateSubject(oldId, id.getText().trim(), name.getText().trim(), course.getText().trim());
-                load.run();
-            } catch (Exception ex) {
-                showDbError(ex);
-            }
-        });
-
-        delBtn.addActionListener(e -> {
-            int r = table.getSelectedRow();
-            if (r < 0) {
-                warnSelectRow();
-                return;
-            }
-            String id = String.valueOf(model.getValueAt(r, 0));
-            if (!confirm("Delete subject " + id + "?")) return;
-            try {
-                AdminDAO.deleteSubject(id);
-                load.run();
-            } catch (Exception ex) {
-                showDbError(ex);
-            }
-        });
-
-        refreshBtn.addActionListener(e -> load.run());
-        load.run();
-
-        contentPanel.add(buildCrudLayout(table, addBtn, editBtn, delBtn, refreshBtn), BorderLayout.CENTER);
-        revalidate();
-        repaint();
+        refreshContent();
     }
 
     private void showStudents() {
-        header.setTitle("Manage Students");
+        setHeaderTitle("Manage Students");
         contentPanel.removeAll();
 
         String[] cols = {"Student ID", "User ID", "Course ID", "Roll No"};
@@ -492,12 +408,11 @@ public class AdminDashboard extends JPanel {
         load.run();
 
         contentPanel.add(buildCrudLayout(table, addBothBtn, addStdBtn, editBtn, delBtn, refreshBtn), BorderLayout.CENTER);
-        revalidate();
-        repaint();
+        refreshContent();
     }
 
     private void showUsers() {
-        header.setTitle("Manage Users");
+        setHeaderTitle("Manage Users");
         contentPanel.removeAll();
 
         String[] cols = {"User ID", "Username", "Password", "Role"};
@@ -523,7 +438,7 @@ public class AdminDashboard extends JPanel {
             JTextField userId = new JTextField();
             JTextField username = new JTextField();
             JPasswordField password = new JPasswordField();
-            JComboBox<String> role = new JComboBox<>(new String[]{"ADMIN", "FACULTY", "STUDENT", "DEAN"});
+            JComboBox<String> role = new JComboBox<>(new String[]{"ADMIN", "FACULTY", "STUDENT"});
 
             if (!showForm("Add User",
                     new String[]{"User ID", "Username", "Password", "Role"},
@@ -553,7 +468,7 @@ public class AdminDashboard extends JPanel {
             JTextField userId = new JTextField(String.valueOf(model.getValueAt(r, 0)));
             JTextField username = new JTextField(String.valueOf(model.getValueAt(r, 1)));
             JPasswordField password = new JPasswordField(String.valueOf(model.getValueAt(r, 2)));
-            JComboBox<String> role = new JComboBox<>(new String[]{"ADMIN", "FACULTY", "STUDENT", "DEAN"});
+            JComboBox<String> role = new JComboBox<>(new String[]{"ADMIN", "FACULTY", "STUDENT"});
             role.setSelectedItem(String.valueOf(model.getValueAt(r, 3)).toUpperCase());
 
             if (!showForm("Edit User",
@@ -593,12 +508,11 @@ public class AdminDashboard extends JPanel {
         load.run();
 
         contentPanel.add(buildCrudLayout(table, addBtn, editBtn, delBtn, refreshBtn), BorderLayout.CENTER);
-        revalidate();
-        repaint();
+        refreshContent();
     }
 
     private void showReports() {
-        header.setTitle("Reports");
+        setHeaderTitle("Reports");
         contentPanel.removeAll();
 
         JPanel root = createPageContainer();
@@ -612,13 +526,11 @@ public class AdminDashboard extends JPanel {
         int users = 0;
         int students = 0;
         int courses = 0;
-        int subjects = 0;
         int departments = 0;
         try {
             users = AdminDAO.getUsers().size();
             students = AdminDAO.getStudents().size();
             courses = AdminDAO.getCourses().size();
-            subjects = AdminDAO.getSubjects().size();
             departments = AdminDAO.getDepartments().size();
         } catch (Exception e) {
             showDbError(e);
@@ -631,12 +543,10 @@ public class AdminDashboard extends JPanel {
         card.add(reportLine("Total Students: " + students));
         card.add(reportLine("Total Departments: " + departments));
         card.add(reportLine("Total Courses: " + courses));
-        card.add(reportLine("Total Subjects: " + subjects));
 
         root.add(card, BorderLayout.NORTH);
         contentPanel.add(root, BorderLayout.CENTER);
-        revalidate();
-        repaint();
+        refreshContent();
     }
 
     private JLabel reportLine(String text) {
@@ -649,6 +559,11 @@ public class AdminDashboard extends JPanel {
     private void doLogout() {
         Session.clear();
         frame.showScreen("login");
+    }
+
+    private void refreshContent() {
+        revalidate();
+        repaint();
     }
 
     private JPanel buildCrudLayout(JTable table, JButton... actions) {
@@ -682,6 +597,16 @@ public class AdminDashboard extends JPanel {
         return p;
     }
 
+    private JPanel createCardPanel() {
+        JPanel card = new JPanel();
+        card.setBackground(Theme.CONTENT_BG);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(230, 230, 230)),
+                BorderFactory.createEmptyBorder(16, 16, 16, 16)
+        ));
+        return card;
+    }
+
     private JPanel buildStatCard(String title, String value) {
         JPanel card = createCardPanel();
         card.setLayout(new BorderLayout());
@@ -696,16 +621,6 @@ public class AdminDashboard extends JPanel {
 
         card.add(t, BorderLayout.NORTH);
         card.add(v, BorderLayout.CENTER);
-        return card;
-    }
-
-    private JPanel createCardPanel() {
-        JPanel card = new JPanel();
-        card.setBackground(Theme.CONTENT_BG);
-        card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(230, 230, 230)),
-                BorderFactory.createEmptyBorder(16, 16, 16, 16)
-        ));
         return card;
     }
 
